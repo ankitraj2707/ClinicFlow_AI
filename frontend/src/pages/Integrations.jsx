@@ -3,6 +3,7 @@ import { Plug, CheckCircle2, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import Modal from "../components/common/Modal";
+import PageHeader from "../components/common/PageHeader";
 
 const PROVIDER_META = {
   whatsapp: {
@@ -100,7 +101,6 @@ export default function Integrations() {
   const [formValues, setFormValues] = useState({});
 
   const loadIntegrations = async () => {
-    setLoading(true);
     try {
       const { data } = await api.get("/integrations");
       setIntegrations(data.data?.integrations || []);
@@ -112,7 +112,20 @@ export default function Integrations() {
   };
 
   useEffect(() => {
-    loadIntegrations();
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/integrations");
+        if (active) setIntegrations(data.data?.integrations || []);
+      } catch {
+        if (active) toast.error("Failed to load integrations");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveConfig = async (e) => {
@@ -154,15 +167,12 @@ export default function Integrations() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          External Integrations
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Connect live API credentials or run safely in Development Simulation
-          Mode during testing
-        </p>
-      </div>
+      <PageHeader
+        badge="Connected Ecosystem"
+        title="External Integrations"
+        subtitle="Connect live API credentials or run safely in Development Simulation Mode during testing"
+        icon={Plug}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {integrations.map((item) => {
@@ -174,11 +184,11 @@ export default function Integrations() {
           return (
             <div
               key={item.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4"
+              className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                  <div className="p-2.5 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs">
                     <Plug className="w-5 h-5" />
                   </div>
                   {item.is_simulation_mode ? (
@@ -192,9 +202,7 @@ export default function Integrations() {
                   )}
                 </div>
 
-                <h3 className="font-semibold text-slate-900 mt-3">
-                  {meta.title}
-                </h3>
+                <h3 className="font-bold text-slate-900 mt-3">{meta.title}</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                   {meta.description}
                 </p>
@@ -264,7 +272,7 @@ export default function Integrations() {
               type="submit"
               className="px-5 py-2 text-sm bg-emerald-600 text-white rounded-xl hover:bg-emerald-700"
             >
-              Save & Connect
+              Save &amp; Connect
             </button>
           </div>
         </form>

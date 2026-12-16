@@ -14,6 +14,7 @@ import api from "../services/api";
 import { formatDate, formatTime } from "../utils/formatters";
 import StatusBadge from "../components/common/StatusBadge";
 import EmptyState from "../components/common/EmptyState";
+import PageHeader from "../components/common/PageHeader";
 import { TableSkeleton } from "../components/common/SkeletonLoader";
 import AppointmentModal from "../components/appointments/AppointmentModal";
 
@@ -29,8 +30,7 @@ export default function Appointments() {
   const [modalOpen, setModalOpen] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
 
-  const fetchAppointments = useCallback(async () => {
-    setLoading(true);
+  const reloadAppointments = useCallback(async () => {
     try {
       const params = {};
       if (statusFilter !== "all") params.status = statusFilter;
@@ -51,14 +51,40 @@ export default function Appointments() {
   }, [statusFilter, doctorFilter, dateFilter]);
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    let active = true;
+    (async () => {
+      try {
+        const params = {};
+        if (statusFilter !== "all") params.status = statusFilter;
+        if (doctorFilter) params.doctor_id = doctorFilter;
+        if (dateFilter) params.date = dateFilter;
+
+        const [aptRes, docRes] = await Promise.all([
+          api.get("/appointments", { params }),
+          api.get("/doctors"),
+        ]);
+        if (!active) return;
+        setAppointments(aptRes.data.data || []);
+        setDoctors(docRes.data.data || []);
+      } catch (err) {
+        if (active)
+          toast.error(
+            err.response?.data?.message || "Failed to load appointments",
+          );
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [statusFilter, doctorFilter, dateFilter]);
 
   const handleStatusChange = async (id, newStatus) => {
     try {
       await api.patch(`/appointments/${id}`, { status: newStatus });
       toast.success(`Appointment marked as ${newStatus.replace("_", " ")}`);
-      fetchAppointments();
+      reloadAppointments();
     } catch (err) {
       toast.error(err.response?.data?.message || "Status update failed");
     }
@@ -68,7 +94,7 @@ export default function Appointments() {
     try {
       await api.post(`/appointments/${id}/remind`);
       toast.success("WhatsApp appointment reminder dispatched");
-      fetchAppointments();
+      reloadAppointments();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to send reminder");
     }
@@ -76,31 +102,33 @@ export default function Appointments() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Appointments</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Manage patient bookings, confirmations, status updates, and
-            automated reminders
-          </p>
-        </div>
-        <button
-          onClick={() => {
-            setRescheduleTarget(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl shadow-xs"
-        >
-          <CalendarPlus className="w-4 h-4" />
-          Book Appointment
-        </button>
-      </div>
+      <PageHeader
+        badge="Clinical Scheduling"
+        title="Appointments"
+        subtitle="Manage patient bookings, confirmations, status updates, and automated reminders"
+        icon={CalendarCheck}
+        actions={
+          <button
+            onClick={() => {
+              setRescheduleTarget(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            Book Appointment
+          </button>
+        }
+      />
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 shadow-xs">
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setStatusFilter(e.target.value);
+          }}
           className="px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:border-emerald-600"
         >
           <option value="all">All Statuses</option>
@@ -113,7 +141,10 @@ export default function Appointments() {
 
         <select
           value={doctorFilter}
-          onChange={(e) => setDoctorFilter(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setDoctorFilter(e.target.value);
+          }}
           className="px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:border-emerald-600"
         >
           <option value="">All Doctors</option>
@@ -127,13 +158,17 @@ export default function Appointments() {
         <input
           type="date"
           value={dateFilter}
-          onChange={(e) => setDateFilter(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setDateFilter(e.target.value);
+          }}
           className="px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-emerald-600"
         />
 
         <button
           type="button"
           onClick={() => {
+            setLoading(true);
             setStatusFilter("all");
             setDoctorFilter("");
             setDateFilter("");
@@ -170,7 +205,7 @@ export default function Appointments() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Date & Slot</th>
+                  <th className="py-3.5 px-4">Date &amp; Slot</th>
                   <th className="py-3.5 px-4">Patient</th>
                   <th className="py-3.5 px-4">Doctor</th>
                   <th className="py-3.5 px-4">Calendar Sync</th>
@@ -286,10 +321,11 @@ export default function Appointments() {
       )}
 
       <AppointmentModal
+        key={rescheduleTarget?.id || (modalOpen ? "new" : "closed")}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         existingAppointment={rescheduleTarget}
-        onSaved={fetchAppointments}
+        onSaved={reloadAppointments}
       />
     </div>
   );

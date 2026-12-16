@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatINR, formatTime } from "../utils/formatters";
 import Modal from "../components/common/Modal";
 import EmptyState from "../components/common/EmptyState";
+import PageHeader from "../components/common/PageHeader";
 
 export default function Doctors() {
   const { role } = useAuth();
@@ -26,7 +27,6 @@ export default function Doctors() {
   });
 
   const loadDoctors = async () => {
-    setLoading(true);
     try {
       const { data } = await api.get("/doctors");
       setDoctors(data.data || []);
@@ -38,7 +38,20 @@ export default function Doctors() {
   };
 
   useEffect(() => {
-    loadDoctors();
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/doctors");
+        if (active) setDoctors(data.data || []);
+      } catch {
+        if (active) toast.error("Failed to load doctors");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleCreateDoctor = async (e) => {
@@ -81,25 +94,22 @@ export default function Doctors() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Doctors & Specialists
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Manage medical practitioners, consultation fees, and shift
-            availability
-          </p>
-        </div>
-        {canManage && (
-          <button
-            onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl shadow-xs"
-          >
-            <Plus className="w-4 h-4" /> Add Doctor
-          </button>
-        )}
-      </div>
+      <PageHeader
+        badge="Medical Roster"
+        title="Doctors & Specialists"
+        subtitle="Manage medical practitioners, consultation fees, and shift availability"
+        icon={Stethoscope}
+        actions={
+          canManage && (
+            <button
+              onClick={() => setModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Add Doctor
+            </button>
+          )
+        }
+      />
 
       {loading ? (
         <div className="p-8 text-sm text-slate-500">Loading doctors...</div>
@@ -124,21 +134,21 @@ export default function Doctors() {
           {doctors.map((doc) => (
             <div
               key={doc.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between"
+              className="group bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-lg flex items-center justify-center shadow-xs">
                       {doc.full_name.charAt(0)}
                     </div>
                     <div>
-                      <h3 className="font-semibold text-slate-900">
+                      <h3 className="font-bold text-slate-900">
                         Dr. {doc.full_name}
                       </h3>
-                      <p className="text-xs font-medium text-emerald-700">
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold">
                         {doc.specialization}
-                      </p>
+                      </span>
                     </div>
                   </div>
                   {canManage && (
@@ -152,11 +162,14 @@ export default function Doctors() {
                   )}
                 </div>
 
-                <div className="mt-4 space-y-2 text-xs text-slate-600">
+                <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
                   {doc.qualification && (
                     <p>
-                      Qualification: {doc.qualification} ({doc.experience_years}{" "}
-                      yrs exp)
+                      Qualification:{" "}
+                      <strong className="text-slate-800">
+                        {doc.qualification}
+                      </strong>{" "}
+                      ({doc.experience_years} yrs exp)
                     </p>
                   )}
                   <p className="flex items-center gap-1.5">
@@ -164,7 +177,7 @@ export default function Doctors() {
                     Shift: {formatTime(doc.start_time)} –{" "}
                     {formatTime(doc.end_time)}
                   </p>
-                  <p className="flex items-center gap-1.5 font-semibold text-slate-800">
+                  <p className="flex items-center gap-1.5 font-semibold text-slate-900">
                     <IndianRupee className="w-3.5 h-3.5 text-emerald-600" />
                     Consultation Fee: {formatINR(doc.consultation_fee)}
                   </p>

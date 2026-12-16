@@ -25,7 +25,6 @@ export default function PatientDetails() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("records");
 
-  // Clinical Note / Medical Record Modal
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [recordForm, setRecordForm] = useState({
     chief_complaint: "",
@@ -34,7 +33,6 @@ export default function PatientDetails() {
     clinical_notes: "",
   });
 
-  // Prescription Modal
   const [rxModalOpen, setRxModalOpen] = useState(false);
   const [rxForm, setRxForm] = useState({
     name: "",
@@ -44,7 +42,7 @@ export default function PatientDetails() {
     instructions: "",
   });
 
-  const loadPatient = useCallback(async () => {
+  const reloadPatient = useCallback(async () => {
     try {
       const { data } = await api.get(`/patients/${id}`);
       setBundle(data.data);
@@ -58,8 +56,24 @@ export default function PatientDetails() {
   }, [id]);
 
   useEffect(() => {
-    loadPatient();
-  }, [loadPatient]);
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get(`/patients/${id}`);
+        if (active) setBundle(data.data);
+      } catch (err) {
+        if (active)
+          toast.error(
+            err.response?.data?.message || "Failed to load patient profile",
+          );
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const handleSaveRecord = async (e) => {
     e.preventDefault();
@@ -73,7 +87,7 @@ export default function PatientDetails() {
         treatment_plan: "",
         clinical_notes: "",
       });
-      loadPatient();
+      reloadPatient();
     } catch (err) {
       toast.error(
         err.response?.data?.message || "Failed to save medical record",
@@ -104,7 +118,7 @@ export default function PatientDetails() {
         duration: "5 days",
         instructions: "",
       });
-      loadPatient();
+      reloadPatient();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to save prescription");
     }
@@ -141,7 +155,7 @@ export default function PatientDetails() {
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white font-bold text-xl flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-xl flex items-center justify-center shrink-0 shadow-xs">
               {patient.full_name.charAt(0)}
             </div>
             <div>
@@ -218,7 +232,7 @@ export default function PatientDetails() {
           </div>
           <div className="p-3.5 rounded-xl bg-slate-50">
             <p className="font-semibold text-slate-700 mb-1">
-              Reception & Clinic Notes
+              Reception &amp; Clinic Notes
             </p>
             <p className="text-slate-600">
               {patient.notes || "No administrative notes."}
@@ -280,7 +294,7 @@ export default function PatientDetails() {
             medical_records.map((rec) => (
               <div
                 key={rec.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2"
+                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 shadow-xs"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-slate-900">
@@ -324,7 +338,7 @@ export default function PatientDetails() {
             prescriptions.map((rx) => (
               <div
                 key={rx.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5"
+                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs"
               >
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold text-emerald-700">
@@ -363,7 +377,7 @@ export default function PatientDetails() {
       )}
 
       {activeTab === "appointments" && (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 shadow-xs">
           {appointments.length === 0 ? (
             <p className="p-8 text-center text-sm text-slate-500">
               No appointment history.
@@ -392,7 +406,7 @@ export default function PatientDetails() {
       )}
 
       {activeTab === "payments" && (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 shadow-xs">
           {payments.length === 0 ? (
             <p className="p-8 text-center text-sm text-slate-500">
               No invoices recorded for this patient.

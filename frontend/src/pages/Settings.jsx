@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { UserPlus } from "lucide-react";
+import { UserPlus, Settings as SettingsIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import { formatRoleLabel } from "../utils/formatters";
 import Modal from "../components/common/Modal";
+import PageHeader from "../components/common/PageHeader";
 
 export default function Settings() {
   const [clinicForm, setClinicForm] = useState({
@@ -59,7 +60,37 @@ export default function Settings() {
   };
 
   useEffect(() => {
-    loadSettingsAndStaff();
+    let active = true;
+    (async () => {
+      try {
+        const [intRes, staffRes] = await Promise.all([
+          api.get("/integrations"),
+          api.get("/auth/staff"),
+        ]);
+        if (!active) return;
+        const c = intRes.data.data?.clinic || {};
+        const s = intRes.data.data?.settings || {};
+        setClinicForm({
+          name: c.name || "",
+          phone: c.phone || "",
+          address: c.address || "",
+          city: c.city || "",
+          state: c.state || "",
+        });
+        setSettingsForm({
+          open_time: (s.open_time || "09:00:00").slice(0, 5),
+          close_time: (s.close_time || "19:00:00").slice(0, 5),
+          slot_duration_minutes: s.slot_duration_minutes || 30,
+          reminder_hours_before: s.reminder_hours_before || 24,
+        });
+        setStaff(staffRes.data.data || []);
+      } catch {
+        if (active) toast.error("Failed to load clinic settings");
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveSettings = async (e) => {
@@ -100,20 +131,18 @@ export default function Settings() {
 
   return (
     <div className="space-y-8 max-w-5xl">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Clinic Settings & Staff Access
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Manage clinic profile, consultation slot defaults, and team roles
-        </p>
-      </div>
+      <PageHeader
+        badge="Workspace Administration"
+        title="Clinic Settings & Staff Access"
+        subtitle="Manage clinic profile, consultation slot defaults, and role-based team accounts"
+        icon={SettingsIcon}
+      />
 
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5"
+        className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs"
       >
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-base font-bold text-slate-900">
           General Clinic Configuration
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -181,7 +210,7 @@ export default function Settings() {
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2 bg-emerald-600 text-white text-sm font-medium rounded-xl hover:bg-emerald-700"
+            className="px-5 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700"
           >
             Save Configuration
           </button>
@@ -189,11 +218,11 @@ export default function Settings() {
       </form>
 
       {/* Staff & Role Management */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Team Members & RBAC Roles
+            <h2 className="text-base font-bold text-slate-900">
+              Team Members &amp; RBAC Roles
             </h2>
             <p className="text-xs text-slate-500">
               Create logins for Clinic Admins, Doctors, and Receptionists

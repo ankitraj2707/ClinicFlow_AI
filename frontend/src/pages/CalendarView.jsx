@@ -1,66 +1,82 @@
-import { useState, useEffect, useCallback } from "react";
-import { ChevronLeft, ChevronRight, CalendarPlus } from "lucide-react";
+import { useState, useEffect } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CalendarPlus,
+  CalendarDays,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import { formatTime } from "../utils/formatters";
 import StatusBadge from "../components/common/StatusBadge";
+import PageHeader from "../components/common/PageHeader";
 import AppointmentModal from "../components/appointments/AppointmentModal";
 
 const toISODate = (dateObj) => dateObj.toISOString().split("T")[0];
 
-export default function CalendarView() {
-  const [viewMode, setViewMode] = useState("weekly"); // daily | weekly | monthly
-  const [anchorDate, setAnchorDate] = useState(new Date());
-  const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const [selectedDateForBooking, setSelectedDateForBooking] = useState(
-    toISODate(new Date()),
-  );
-
-  const getDateRange = useCallback(() => {
-    const base = new Date(anchorDate);
-    if (viewMode === "daily") {
-      const d = toISODate(base);
-      return { start: d, end: d, days: [new Date(base)] };
-    }
-    if (viewMode === "weekly") {
-      const dayOfWeek = base.getDay();
-      const startObj = new Date(base);
-      startObj.setDate(base.getDate() - dayOfWeek);
-      const days = [];
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(startObj);
-        d.setDate(startObj.getDate() + i);
-        days.push(d);
-      }
-      return { start: toISODate(days[0]), end: toISODate(days[6]), days };
-    }
-    // Monthly
-    const firstDay = new Date(base.getFullYear(), base.getMonth(), 1);
-    const lastDay = new Date(base.getFullYear(), base.getMonth() + 1, 0);
-    const startPad = firstDay.getDay();
-    const gridStart = new Date(firstDay);
-    gridStart.setDate(firstDay.getDate() - startPad);
-
+const computeDateRange = (anchorDate, viewMode) => {
+  const base = new Date(anchorDate);
+  if (viewMode === "daily") {
+    const d = toISODate(base);
+    return {
+      start: d,
+      end: d,
+      days: [new Date(base)],
+      monthIndex: base.getMonth(),
+    };
+  }
+  if (viewMode === "weekly") {
+    const dayOfWeek = base.getDay();
+    const startObj = new Date(base);
+    startObj.setDate(base.getDate() - dayOfWeek);
     const days = [];
-    for (let i = 0; i < 35; i++) {
-      const d = new Date(gridStart);
-      d.setDate(gridStart.getDate() + i);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(startObj);
+      d.setDate(startObj.getDate() + i);
       days.push(d);
     }
     return {
       start: toISODate(days[0]),
-      end: toISODate(days[days.length - 1]),
+      end: toISODate(days[6]),
       days,
       monthIndex: base.getMonth(),
     };
-  }, [anchorDate, viewMode]);
+  }
+  const firstDay = new Date(base.getFullYear(), base.getMonth(), 1);
+  const startPad = firstDay.getDay();
+  const gridStart = new Date(firstDay);
+  gridStart.setDate(firstDay.getDate() - startPad);
 
-  const { start, end, days, monthIndex } = getDateRange();
+  const days = [];
+  for (let i = 0; i < 35; i++) {
+    const d = new Date(gridStart);
+    d.setDate(gridStart.getDate() + i);
+    days.push(d);
+  }
+  return {
+    start: toISODate(days[0]),
+    end: toISODate(days[days.length - 1]),
+    days,
+    monthIndex: base.getMonth(),
+  };
+};
 
-  const fetchSchedule = useCallback(async () => {
-    setLoading(true);
+export default function CalendarView() {
+  const [viewMode, setViewMode] = useState("weekly");
+  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [selectedDateForBooking, setSelectedDateForBooking] = useState(() =>
+    toISODate(new Date()),
+  );
+
+  const { start, end, days, monthIndex } = computeDateRange(
+    anchorDate,
+    viewMode,
+  );
+
+  const reloadSchedule = async () => {
     try {
       const { data } = await api.get("/appointments", {
         params: { start_date: start, end_date: end },
@@ -71,13 +87,29 @@ export default function CalendarView() {
     } finally {
       setLoading(false);
     }
-  }, [start, end]);
+  };
 
   useEffect(() => {
-    fetchSchedule();
-  }, [fetchSchedule]);
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/appointments", {
+          params: { start_date: start, end_date: end },
+        });
+        if (active) setAppointments(data.data || []);
+      } catch {
+        if (active) toast.error("Failed to load schedule");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [start, end]);
 
   const stepPeriod = (dir) => {
+    setLoading(true);
     const next = new Date(anchorDate);
     if (viewMode === "daily") next.setDate(next.getDate() + dir);
     else if (viewMode === "weekly") next.setDate(next.getDate() + dir * 7);
@@ -92,74 +124,76 @@ export default function CalendarView() {
 
   return (
     <div className="space-y-6">
-      {/* Header & View Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Schedule Calendar
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            {anchorDate.toLocaleDateString("en-IN", {
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
-        </div>
+      <PageHeader
+        badge="Visual Timeline"
+        title="Schedule Calendar"
+        subtitle={anchorDate.toLocaleDateString("en-IN", {
+          month: "long",
+          year: "numeric",
+        })}
+        icon={CalendarDays}
+        actions={
+          <>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+              {["daily", "weekly", "monthly"].map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => {
+                    setLoading(true);
+                    setViewMode(mode);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
+                    viewMode === mode
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-            {["daily", "weekly", "monthly"].map((mode) => (
+            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
               <button
-                key={mode}
-                onClick={() => setViewMode(mode)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                  viewMode === mode
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-600 hover:bg-slate-50"
-                }`}
+                onClick={() => stepPeriod(-1)}
+                className="p-1.5 hover:bg-slate-100 rounded-lg"
               >
-                {mode}
+                <ChevronLeft className="w-4 h-4" />
               </button>
-            ))}
-          </div>
+              <button
+                onClick={() => {
+                  setLoading(true);
+                  setAnchorDate(new Date());
+                }}
+                className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg"
+              >
+                Today
+              </button>
+              <button
+                onClick={() => stepPeriod(1)}
+                className="p-1.5 hover:bg-slate-100 rounded-lg"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
 
-          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
             <button
-              onClick={() => stepPeriod(-1)}
-              className="p-1.5 hover:bg-slate-100 rounded-lg"
+              onClick={() => openBookOnDate(toISODate(anchorDate))}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 shadow-xs"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <CalendarPlus className="w-4 h-4" /> Book Slot
             </button>
-            <button
-              onClick={() => setAnchorDate(new Date())}
-              className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg"
-            >
-              Today
-            </button>
-            <button
-              onClick={() => stepPeriod(1)}
-              className="p-1.5 hover:bg-slate-100 rounded-lg"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <button
-            onClick={() => openBookOnDate(toISODate(anchorDate))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-xl hover:bg-emerald-700"
-          >
-            <CalendarPlus className="w-4 h-4" /> Book Slot
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
           Loading schedule...
         </div>
       ) : viewMode === "daily" ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3 shadow-xs">
+          <h2 className="text-base font-bold text-slate-900">
             {anchorDate.toLocaleDateString("en-IN", {
               weekday: "long",
               day: "numeric",
@@ -208,9 +242,9 @@ export default function CalendarView() {
             return (
               <div
                 key={iso}
-                className={`bg-white rounded-2xl border p-3.5 flex flex-col min-h-[260px] ${
+                className={`bg-white rounded-2xl border p-3.5 flex flex-col min-h-[260px] shadow-xs ${
                   isToday
-                    ? "border-emerald-500 ring-1 ring-emerald-500/30"
+                    ? "border-emerald-500 ring-2 ring-emerald-500/20"
                     : "border-slate-200"
                 }`}
               >
@@ -227,7 +261,7 @@ export default function CalendarView() {
                   </div>
                   <button
                     onClick={() => openBookOnDate(iso)}
-                    className="text-xs px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600"
+                    className="text-xs px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 font-bold"
                     title="Book on this date"
                   >
                     +
@@ -243,7 +277,7 @@ export default function CalendarView() {
                     dayAppts.map((apt) => (
                       <div
                         key={apt.id}
-                        className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-100 text-xs"
+                        className="p-2 rounded-xl bg-emerald-50/80 border border-emerald-200/70 text-xs"
                       >
                         <p className="font-bold text-emerald-800">
                           {formatTime(apt.start_time)}
@@ -263,9 +297,8 @@ export default function CalendarView() {
           })}
         </div>
       ) : (
-        /* Monthly Grid */
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center py-2 text-xs font-semibold text-slate-500">
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center py-2.5 text-xs font-semibold text-slate-500">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
               <div key={d}>{d}</div>
             ))}
@@ -321,10 +354,14 @@ export default function CalendarView() {
       )}
 
       <AppointmentModal
+        key={bookingModalOpen ? selectedDateForBooking : "closed"}
         isOpen={bookingModalOpen}
         onClose={() => setBookingModalOpen(false)}
         defaultDate={selectedDateForBooking}
-        onSaved={fetchSchedule}
+        onSaved={() => {
+          setLoading(true);
+          reloadSchedule();
+        }}
       />
     </div>
   );

@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Play, Save, RefreshCw, Send } from "lucide-react";
+import { Play, Save, RefreshCw, Send, Workflow } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import StatusBadge from "../components/common/StatusBadge";
+import PageHeader from "../components/common/PageHeader";
 
 export default function AutomationCenter() {
   const [workflows, setWorkflows] = useState([]);
@@ -13,7 +14,6 @@ export default function AutomationCenter() {
   const [loading, setLoading] = useState(true);
 
   const loadAll = async () => {
-    setLoading(true);
     try {
       const [wfRes, tplRes, notifRes] = await Promise.all([
         api.get("/automations"),
@@ -39,7 +39,35 @@ export default function AutomationCenter() {
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    (async () => {
+      try {
+        const [wfRes, tplRes, notifRes] = await Promise.all([
+          api.get("/automations"),
+          api.get("/notifications/templates"),
+          api.get("/notifications"),
+        ]);
+        if (!active) return;
+        const wfList = wfRes.data.data?.workflows || [];
+        setWorkflows(wfList);
+        setLogs(wfRes.data.data?.logs || []);
+        setTemplates(tplRes.data.data || []);
+        setNotifLogs(notifRes.data.data || []);
+
+        const initialHooks = {};
+        wfList.forEach((w) => {
+          initialHooks[w.id] = w.n8n_webhook_url || "";
+        });
+        setWebhookEdits(initialHooks);
+      } catch {
+        if (active) toast.error("Failed to load automation workflows");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleToggleWorkflow = async (wf) => {
@@ -93,27 +121,24 @@ export default function AutomationCenter() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Automation Workflow Center
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Configure event-driven clinic workflows, n8n webhook triggers, and
-          WhatsApp message templates
-        </p>
-      </div>
+      <PageHeader
+        badge="Event-Driven Engine"
+        title="Automation Workflow Center"
+        subtitle="Configure event-driven clinic workflows, n8n webhook triggers, and WhatsApp message templates"
+        icon={Workflow}
+      />
 
       {/* 8 Clinic Workflows Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {workflows.map((wf) => (
           <div
             key={wf.id}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
           >
             <div>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-slate-900">{wf.name}</h3>
+                  <h3 className="font-bold text-slate-900">{wf.name}</h3>
                   <p className="text-xs text-slate-500 mt-1">
                     {wf.description}
                   </p>
@@ -150,7 +175,6 @@ export default function AutomationCenter() {
               </div>
             </div>
 
-            {/* n8n Webhook Endpoint Input */}
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <label className="block text-[11px] font-semibold text-slate-500 uppercase">
                 n8n Outbound Webhook URL (Optional)
@@ -189,8 +213,8 @@ export default function AutomationCenter() {
 
       {/* WhatsApp Message Templates & Delivery Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <h2 className="text-base font-bold text-slate-900 mb-3">
             WhatsApp Message Templates
           </h2>
           <div className="space-y-3">
@@ -215,9 +239,9 @@ export default function AutomationCenter() {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-3">
-            WhatsApp Delivery & Execution History
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <h2 className="text-base font-bold text-slate-900 mb-3">
+            WhatsApp Delivery &amp; Execution History
           </h2>
           <div className="space-y-3 max-h-[420px] overflow-y-auto">
             {notifLogs.length === 0 ? (
@@ -260,8 +284,8 @@ export default function AutomationCenter() {
       </div>
 
       {/* Recent Automation Execution Logs */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 className="text-base font-semibold text-slate-900 mb-3">
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <h2 className="text-base font-bold text-slate-900 mb-3">
           Workflow Execution Audit Logs
         </h2>
         <div className="overflow-x-auto">

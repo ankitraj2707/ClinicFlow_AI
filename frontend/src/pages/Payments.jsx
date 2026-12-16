@@ -5,6 +5,8 @@ import {
   BellRing,
   CheckCircle,
   Receipt,
+  CreditCard,
+  Wallet,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -14,12 +16,16 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  Cell,
 } from "recharts";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import { formatINR, formatDate } from "../utils/formatters";
 import StatusBadge from "../components/common/StatusBadge";
 import Modal from "../components/common/Modal";
+import PageHeader from "../components/common/PageHeader";
+
+const BAR_COLORS = ["#059669", "#0d9488", "#0284c7", "#10b981", "#14b8a6"];
 
 export default function Payments() {
   const [payments, setPayments] = useState([]);
@@ -42,8 +48,7 @@ export default function Payments() {
     notes: "",
   });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const reloadData = useCallback(async () => {
     try {
       const [payRes, ptRes, docRes] = await Promise.all([
         api.get("/payments", { params: { status: statusFilter } }),
@@ -62,8 +67,29 @@ export default function Payments() {
   }, [statusFilter]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    (async () => {
+      try {
+        const [payRes, ptRes, docRes] = await Promise.all([
+          api.get("/payments", { params: { status: statusFilter } }),
+          api.get("/patients", { params: { limit: 100 } }),
+          api.get("/doctors"),
+        ]);
+        if (!active) return;
+        setPayments(payRes.data.data?.payments || []);
+        setDoctorWiseRevenue(payRes.data.data?.doctorWiseRevenue || []);
+        setPatients(ptRes.data.data || []);
+        setDoctors(docRes.data.data || []);
+      } catch {
+        if (active) toast.error("Failed to load payment records");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [statusFilter]);
 
   const handleRecordPayment = async (e) => {
     e.preventDefault();
@@ -76,7 +102,8 @@ export default function Payments() {
       });
       toast.success("Invoice & payment recorded");
       setCreateOpen(false);
-      loadData();
+      setLoading(true);
+      reloadData();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to record payment");
     }
@@ -89,7 +116,8 @@ export default function Payments() {
         status: "paid",
       });
       toast.success(`Invoice ${pay.invoice_number} marked as Paid`);
-      loadData();
+      setLoading(true);
+      reloadData();
     } catch {
       toast.error("Failed to update payment status");
     }
@@ -117,75 +145,123 @@ export default function Payments() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Revenue & Payments (INR)
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Track consultation fees, pending dues, receipts, and doctor-wise
-            revenue
-          </p>
-        </div>
-        <button
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl shadow-xs"
-        >
-          <Plus className="w-4 h-4" /> Record Payment
-        </button>
-      </div>
+      <PageHeader
+        badge="Billing & Financial Ledger"
+        title="Revenue & Payments (INR)"
+        subtitle="Track consultation fees, pending patient dues, digital receipts, and doctor-wise earnings"
+        icon={CreditCard}
+        actions={
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Record Payment
+          </button>
+        }
+      />
 
       {/* Summary & Doctor-Wise Revenue Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold uppercase text-slate-500">
-              Collected Revenue
-            </p>
-            <p className="text-2xl font-bold text-emerald-700 mt-1">
+          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 text-white shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-100">
+                Collected Revenue
+              </p>
+              <Wallet className="w-5 h-5 text-emerald-200" />
+            </div>
+            <p className="text-3xl font-extrabold mt-2 tracking-tight">
               {formatINR(totalCollected)}
             </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold uppercase text-slate-500">
-              Outstanding Pending Dues
+            <p className="text-xs text-emerald-100/80 mt-1">
+              Settled across {payments.length} invoices
             </p>
-            <p className="text-2xl font-bold text-amber-600 mt-1">
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Outstanding Dues
+              </p>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">
+                Pending
+              </span>
+            </div>
+            <p className="text-2xl font-extrabold text-amber-600 mt-2">
               {formatINR(totalPending)}
+            </p>
+            <p className="text-xs text-slate-400 mt-1">
+              Eligible for automated WhatsApp reminders
             </p>
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-          <h3 className="text-sm font-semibold text-slate-900 mb-3">
-            Doctor-Wise Revenue (INR)
-          </h3>
-          <div className="h-44">
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Doctor-Wise Revenue Breakdown
+              </h3>
+              <p className="text-xs text-slate-500">
+                Collected fees segmented by consulting practitioner
+              </p>
+            </div>
+          </div>
+          <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={doctorWiseRevenue}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#f1f5f9"
+                />
                 <XAxis
                   dataKey="doctor"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#64748b" }}
                 />
-                <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
-                <Tooltip formatter={(v) => formatINR(v)} />
-                <Bar dataKey="revenue" fill="#10b981" radius={[6, 6, 0, 0]} />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#64748b" }}
+                />
+                <Tooltip
+                  formatter={(v) => [formatINR(v), "Revenue"]}
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    borderColor: "#334155",
+                    borderRadius: "12px",
+                    color: "#fff",
+                    fontSize: "12px",
+                  }}
+                />
+                <Bar dataKey="revenue" radius={[8, 8, 0, 0]} maxBarSize={44}>
+                  {doctorWiseRevenue.map((_, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={BAR_COLORS[index % BAR_COLORS.length]}
+                    />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
       </div>
 
-      {/* Filter */}
-      <div className="flex gap-2">
+      {/* Filter Pills */}
+      <div className="flex flex-wrap gap-2">
         {["all", "paid", "pending", "partially_paid", "refunded"].map((st) => (
           <button
             key={st}
-            onClick={() => setStatusFilter(st)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold capitalize border ${
+            onClick={() => {
+              setLoading(true);
+              setStatusFilter(st);
+            }}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold capitalize border transition-colors ${
               statusFilter === st
-                ? "bg-emerald-600 text-white border-emerald-600"
+                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
                 : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
             }`}
           >

@@ -17,6 +17,7 @@ import { formatDate } from "../utils/formatters";
 import PatientFormModal from "../components/patients/PatientFormModal";
 import ConfirmDialog from "../components/common/ConfirmDialog";
 import EmptyState from "../components/common/EmptyState";
+import PageHeader from "../components/common/PageHeader";
 import { TableSkeleton } from "../components/common/SkeletonLoader";
 
 export default function Patients() {
@@ -36,7 +37,6 @@ export default function Patients() {
 
   const fetchPatients = useCallback(
     async (page = 1) => {
-      setLoading(true);
       try {
         const { data } = await api.get("/patients", {
           params: { search, gender, page, limit: 10 },
@@ -53,7 +53,10 @@ export default function Patients() {
   );
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchPatients(1), 250);
+    const timer = setTimeout(() => {
+      setLoading(true);
+      fetchPatients(1);
+    }, 250);
     return () => clearTimeout(timer);
   }, [fetchPatients]);
 
@@ -64,6 +67,7 @@ export default function Patients() {
       await api.delete(`/patients/${deleteTarget.id}`);
       toast.success("Patient removed");
       setDeleteTarget(null);
+      setLoading(true);
       fetchPatients(meta.page);
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to delete patient");
@@ -74,29 +78,27 @@ export default function Patients() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Patients Directory
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            {meta.total} registered patients across your clinic
-          </p>
-        </div>
-        <button
-          onClick={() => {
-            setEditingPatient(null);
-            setFormOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl shadow-xs transition-colors"
-        >
-          <UserPlus className="w-4 h-4" />
-          Add New Patient
-        </button>
-      </div>
+      <PageHeader
+        badge="Patient Registry"
+        title="Patients Directory"
+        subtitle={`${meta.total} registered patients across your clinic`}
+        icon={Users}
+        actions={
+          <button
+            onClick={() => {
+              setEditingPatient(null);
+              setFormOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
+          >
+            <UserPlus className="w-4 h-4" />
+            Add New Patient
+          </button>
+        }
+      />
 
       {/* Filters Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row gap-3 shadow-xs">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -223,7 +225,6 @@ export default function Patients() {
             </table>
           </div>
 
-          {/* Pagination */}
           {meta.totalPages > 1 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
               <span>
@@ -232,14 +233,20 @@ export default function Patients() {
               <div className="flex items-center gap-2">
                 <button
                   disabled={meta.page <= 1}
-                  onClick={() => fetchPatients(meta.page - 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    fetchPatients(meta.page - 1);
+                  }}
                   className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   disabled={meta.page >= meta.totalPages}
-                  onClick={() => fetchPatients(meta.page + 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    fetchPatients(meta.page + 1);
+                  }}
                   className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -251,10 +258,14 @@ export default function Patients() {
       )}
 
       <PatientFormModal
+        key={editingPatient?.id || (formOpen ? "new" : "closed")}
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
         patient={editingPatient}
-        onSaved={() => fetchPatients(meta.page)}
+        onSaved={() => {
+          setLoading(true);
+          fetchPatients(meta.page);
+        }}
       />
 
       <ConfirmDialog
