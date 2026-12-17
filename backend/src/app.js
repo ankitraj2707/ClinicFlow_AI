@@ -13,18 +13,14 @@ const app = express();
 app.use(helmet());
 app.use(
   cors({
-    origin: config.frontendUrl,
+    origin: [
+      "http://localhost:5173",
+      "https://clinic-flow-ai-ten.vercel.app",
+      process.env.FRONTEND_URL,
+    ].filter(Boolean),
     credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Clinic-Id",
-      "X-N8N-Secret",
-    ],
   }),
 );
-
 // Logging & Rate limiting
 app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev"));
 app.use("/api", apiLimiter);
