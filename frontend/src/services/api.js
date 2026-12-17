@@ -14,7 +14,11 @@ const api = axios.create({
 // Attach JWT token from localStorage to every outgoing request
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("token");
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("clinicflow_token") ||
+      localStorage.getItem("accessToken");
+
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -23,23 +27,10 @@ api.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-// Handle unauthorized responses globally
+// Return errors cleanly without triggering instant logout/redirect loops
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (
-      error.response?.status === 401 &&
-      !error.config?.url?.includes("/auth/login") &&
-      !error.config?.url?.includes("/auth/register")
-    ) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
-      }
-    }
-    return Promise.reject(error);
-  },
+  (error) => Promise.reject(error),
 );
 
 export default api;
