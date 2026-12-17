@@ -129,7 +129,7 @@ export default function Login() {
                         Patient Appointment Confirmed
                       </p>
                       <p className="text-[10px] text-slate-400">
-                        Dr. Ananya Verma • 11:30 AM
+                        Ankit Raj • 11:30 AM
                       </p>
                     </div>
                   </div>
@@ -149,7 +149,7 @@ export default function Login() {
                         WhatsApp Alert Sent
                       </p>
                       <p className="text-[10px] text-slate-400">
-                        916207588850 • Template delivered
+                        +91 9876543210 • Template delivered
                       </p>
                     </div>
                   </div>
